@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doping in Professional Bicycle Racing</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f0f0;
+            margin: 0;
+            padding: 20px;
+        }
+
+        #title {
+            font-size: 2.5em;
+            margin-bottom: 5px;
+            color: #333;
+            text-align: center;
+        }
+
+        #description {
+            font-size: 1.2em;
+            margin-bottom: 20px;
+            color: #555;
+            text-align: center;
+        }
+        
+        .main-svg {
+            background-color: #fff;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+
+        .dot {
+            stroke: #fff;
+            stroke-width: 1px;
+            cursor: pointer;
+        }
+
+        .dot:hover {
+            opacity: 0.8;
+        }
+
+        .tooltip {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease-in-out;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+
+        .tooltip-info {
+            font-weight: bold;
+        }
+
+        .axis path,
+        .axis line {
+            fill: none;
+            stroke: #333;
+            shape-rendering: crispEdges;
+        }
+
+        .axis text {
+            font-size: 0.8em;
+            fill: #555;
+        }
+        
+        #legend {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 0 15px;
+        }
+
+        .legend-color {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+    </style>
+</head>
+<body>
+    <h1 id="title">Doping in Professional Bicycle Racing</h1>
+    <p id="description">35 Fastest times up Alpe d'Huez</p>
+    <div id="visualization-container"></div>
+    <div id="legend">
+        <div class="legend-item">
+            <div class="legend-color" style="background-color: #1f77b4;"></div>
+            <div>No doping allegations</div>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background-color: #ff7f0e;"></div>
+            <div>Riders with doping allegations</div>
+        </div>
+    </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const DATA_URL = "https://raw.githubusercontent.com/freeCodeCamp/ProjectReferenceData/master/cyclist-data.json";
+
+            // Set up dimensions
+            const width = 800;
+            const height = 500;
+            const padding = 60;
+
+            const svg = d3.select("#visualization-container")
+                .append("svg")
+                .attr("width", width + padding * 2)
+                .attr("height", height + padding * 2)
+                .attr("class", "main-svg")
+                .append("g")
+                .attr("transform", `translate(${padding}, ${padding})`);
+
+            const tooltip = d3.select("body").append("div")
+                .attr("id", "tooltip")
+                .attr("class", "tooltip");
+            
+            fetch(DATA_URL)
+                .then(response => response.json())
+                .then(data => {
+                    // Parse data
+                    data.forEach(d => {
+                        const parsedTime = d.Time.split(':');
+                        d.Time = new Date(1970, 0, 1, 0, parsedTime[0], parsedTime[1]);
+                    });
+
+                    // Create scales
+                    const xScale = d3.scaleTime()
+                        .domain([d3.min(data, d => d.Year - 1), d3.max(data, d => d.Year + 1)])
+                        .range([0, width]);
+                    
+                    const yScale = d3.scaleTime()
+                        .domain(d3.extent(data, d => d.Time).reverse())
+                        .range([height, 0]);
+
+                    // Create and append axes
+                    const xAxis = d3.axisBottom(xScale)
+                        .tickFormat(d3.timeFormat("%Y"));
+                    
+                    const yAxis = d3.axisLeft(yScale)
+                        .tickFormat(d3.timeFormat("%M:%S"));
+
+                    svg.append("g")
+                        .attr("id", "x-axis")
+                        .attr("class", "axis")
+                        .attr("transform", `translate(0, ${height})`)
+                        .call(xAxis);
+                    
+                    svg.append("g")
+                        .attr("id", "y-axis")
+                        .attr("class", "axis")
+                        .call(yAxis);
+
+                    // Create dots
+                    svg.selectAll(".dot")
+                        .data(data)
+                        .enter()
+                        .append("circle")
+                        .attr("class", "dot")
+                        .attr("r", 5)
+                        .attr("cx", d => xScale(d.Year))
+                        .attr("cy", d => yScale(d.Time))
+                        .attr("data-xvalue", d => d.Year)
+                        .attr("data-yvalue", d => d.Time.toISOString())
+                        .style("fill", d => d.Doping ? "#ff7f0e" : "#1f77b4")
+                        .on("mouseover", (event, d) => {
+                            tooltip.style("opacity", 1)
+                                .attr("data-year", d.Year)
+                                .html(`
+                                    <div class="tooltip-info">${d.Name}: ${d.Nationality}</div>
+                                    <div class="tooltip-info">Year: ${d.Year}, Time: ${d.Time.getMinutes()}:${d.Time.getSeconds()}</div>
+                                    <br>
+                                    <div>${d.Doping || "No doping allegations"}</div>
+                                `)
+                                .style("left", (event.pageX + 10) + "px")
+                                .style("top", (event.pageY - 28) + "px");
+                        })
+                        .on("mouseout", () => {
+                            tooltip.style("opacity", 0);
+                        });
+                })
+                .catch(error => console.error('Error fetching data:', error));
+        });
+    </script>
+</body>
+</html>
